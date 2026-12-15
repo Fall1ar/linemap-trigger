@@ -1,0 +1,34 @@
+name: Будильник ЛИНЕЙКИ
+
+on:
+  schedule:
+    # Раз в 15 минут. Окно слота — 30 минут, поэтому нужный тик всегда попадает
+    # в окно, а лишние тики отсеиваются проверкой в slot.py.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Проверить, открылось ли окно слота
+        id: slot
+        run: |
+          kind=$(python3 slot.py)
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "окно слота: ${kind:-нет}"
+
+      - name: Разбудить приватный репозиторий ЛИНЕЙКИ
+        if: steps.slot.outputs.kind != ''
+        env:
+          PAT: ${{ secrets.LINEMAP_PAT }}
+          KIND: ${{ steps.slot.outputs.kind }}
+        run: |
+          payload='{"ref":"main","inputs":{"kind":"'"$KIND"'"}}'
+          code=$(curl -sS -o /tmp/resp -w "%{http_code}" -X POST -H "Authorization: Bearer $PAT" -H "Accept: application/vnd.github+json" -d "$payload" https://api.github.com/repos/Fall1ar/fall1ar-linemap/actions/workflows/reminder.yml/dispatches)
+          echo "HTTP $code"
+          cat /tmp/resp
+          test "$code" = "204"
